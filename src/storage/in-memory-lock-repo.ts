@@ -1,8 +1,12 @@
-import type { LockRepo } from "../lock-bot";
+import {
+  isActive,
+  type Lock,
+  type LockDetails,
+  type LockRepo,
+} from "../lock-bot";
 
 export default class InMemoryLockRepo implements LockRepo {
-  private readonly lockMap: Map<string, { owner: string; created: Date }> =
-    new Map();
+  private readonly lockMap: Map<string, Lock> = new Map();
 
   private static readonly separator = "🎱🈂️💟🍐🍚🕕😽🎉⛎4️⃣";
 
@@ -25,18 +29,19 @@ export default class InMemoryLockRepo implements LockRepo {
     this.lockMap.delete(InMemoryLockRepo.toKey(resource, channel, team));
   }
 
-  async getAll(
-    channel: string,
-    team: string,
-  ): Promise<Map<string, { owner: string; created: Date }>> {
-    const all = new Map<string, { owner: string; created: Date }>();
+  async getAll(channel: string, team: string): Promise<Map<string, Lock>> {
+    const all = new Map<string, Lock>();
     this.lockMap.forEach((value, key) => {
       const {
         resource,
         channel: resourceChannel,
         team: resourceTeam,
       } = InMemoryLockRepo.fromKey(key);
-      if (resourceTeam === team && resourceChannel === channel) {
+      if (
+        resourceTeam === team &&
+        resourceChannel === channel &&
+        isActive(value)
+      ) {
         all.set(resource, value);
       }
     });
@@ -48,8 +53,10 @@ export default class InMemoryLockRepo implements LockRepo {
     channel: string,
     team: string,
   ): Promise<string | undefined> {
-    return this.lockMap.get(InMemoryLockRepo.toKey(resource, channel, team))
-      ?.owner;
+    const lock = this.lockMap.get(
+      InMemoryLockRepo.toKey(resource, channel, team),
+    );
+    return lock && isActive(lock) ? lock.owner : undefined;
   }
 
   async setOwner(
@@ -57,10 +64,13 @@ export default class InMemoryLockRepo implements LockRepo {
     owner: string,
     channel: string,
     team: string,
+    _metadata?: Record<string, string>,
+    details: LockDetails = {},
   ): Promise<void> {
     this.lockMap.set(InMemoryLockRepo.toKey(resource, channel, team), {
       owner,
       created: new Date(),
+      ...details,
     });
   }
 }

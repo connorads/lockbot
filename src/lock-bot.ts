@@ -1,11 +1,20 @@
 import type TokenAuthorizer from "./token-authorizer";
 
+export interface Lock {
+  owner: string;
+  created: Date;
+  expires?: Date;
+  reason?: string;
+}
+
+export type LockDetails = Pick<Lock, "expires" | "reason">;
+
+export const isActive = (lock: Pick<Lock, "expires">) =>
+  !lock.expires || lock.expires.valueOf() > Date.now();
+
 export interface LockRepo {
   delete(resource: string, channel: string, team: string): Promise<void>;
-  getAll(
-    channel: string,
-    team: string,
-  ): Promise<Map<string, { owner: string; created: Date }>>;
+  getAll(channel: string, team: string): Promise<Map<string, Lock>>;
   getOwner(
     resource: string,
     channel: string,
@@ -17,6 +26,7 @@ export interface LockRepo {
     channel: string,
     team: string,
     metadata?: Record<string, string>,
+    details?: LockDetails,
   ): Promise<void>;
 }
 
@@ -26,6 +36,28 @@ export interface Response {
   message: string;
   destination: Destination;
 }
+
+const slackDate = (date: Date) =>
+  `<!date^${Math.floor(
+    date.valueOf() / 1000,
+  )}^{date_pretty} {time}|${date.toUTCString()}>`;
+
+const millisecondsPerUnit: Record<"m" | "h" | "d", number> = {
+  m: 60 * 1000,
+  h: 60 * 60 * 1000,
+  d: 24 * 60 * 60 * 1000,
+};
+
+const toMilliseconds = (duration: string) => {
+  const match = duration.match(/^([1-9]\d*)([mhd])$/);
+  return match
+    ? Number(match[1]) * millisecondsPerUnit[match[2] as "m" | "h" | "d"]
+    : undefined;
+};
+
+const describeDetails = ({ expires, reason }: LockDetails) =>
+  (expires ? ` until ${slackDate(expires)}` : "") +
+  (reason ? ` — ${reason}` : "");
 
 export default class LockBot {
   constructor(
@@ -38,6 +70,7 @@ export default class LockBot {
     user: string,
     channel: string,
     team: string,
+    options: { duration?: string; reason?: string } = {},
     metadata?: Record<string, string>,
   ): Promise<Response> => {
     if (!resource || resource === "help") {
@@ -47,7 +80,21 @@ export default class LockBot {
           "To lock a resource in this channel called `thingy`, use `/lock thingy`\n\n" +
           "_Example:_\n" +
           `> *<@${user}>*: \`/lock dev\`\n` +
-          `> *Lockbot*: <@${user}> has locked \`dev\` 🔒`,
+          `> *Lockbot*: <@${user}> has locked \`dev\` 🔒\n\n` +
+          "Options, in any order:\n" +
+          "• `-t <duration>` unlocks automatically after `30m`, `2h`, `1d` etc.\n" +
+          "• `-r <reason>` says why you need it\n\n" +
+          "_Example:_ `/lock dev -t 2h -r fixing the build`",
+        destination: "user",
+      };
+    }
+    const durationMs =
+      options.duration === undefined
+        ? undefined
+        : toMilliseconds(options.duration);
+    if (options.duration !== undefined && !durationMs) {
+      return {
+        message: "Invalid duration for `-t`, use e.g. `30m`, `2h` or `1d`",
         destination: "user",
       };
     }
@@ -64,9 +111,22 @@ export default class LockBot {
         destination: "user",
       };
     }
-    await this.lockRepo.setOwner(resource, user, channel, team, metadata);
+    const details: LockDetails = {
+      expires: durationMs ? new Date(Date.now() + durationMs) : undefined,
+      reason: options.reason,
+    };
+    await this.lockRepo.setOwner(
+      resource,
+      user,
+      channel,
+      team,
+      metadata,
+      details,
+    );
     return {
-      message: `<@${user}> has locked \`${resource}\` 🔒`,
+      message: `<@${user}> has locked \`${resource}\` 🔒${describeDetails(
+        details,
+      )}`,
       destination: "channel",
     };
   };
@@ -87,7 +147,7 @@ export default class LockBot {
           `> *<@${user}>*: \`/unlock dev\`\n` +
           `> *Lockbot*: <@${user}> has unlocked \`dev\` 🔓\n\n` +
           "To force unlock a resource locked by someone else, " +
-          "use `/unlock thingy force`",
+          "use `/unlock thingy -f`",
         destination: "user",
       };
     }
@@ -130,12 +190,10 @@ export default class LockBot {
       };
     }
     let locksMessage = "Active locks in this channel:\n";
-    locks.forEach(({ owner: lockOwner, created: lockDate }, lockedResource) => {
+    locks.forEach((lock, lockedResource) => {
       locksMessage +=
-        `> \`${lockedResource}\` is locked by <@${lockOwner}> 🔒` +
-        ` _<!date^${Math.floor(
-          lockDate.valueOf() / 1000,
-        )}^{date_pretty} {time}|${lockDate.toUTCString()}>_\n`;
+        `> \`${lockedResource}\` is locked by <@${lock.owner}> 🔒` +
+        ` _${slackDate(lock.created)}_${describeDetails(lock)}\n`;
     });
     return { message: locksMessage.trimEnd(), destination: "user" };
   };

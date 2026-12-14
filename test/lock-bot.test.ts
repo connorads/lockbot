@@ -1,6 +1,6 @@
 import {
   getFirstParam,
-  parseUnlock,
+  parseCommand,
 } from "../src/handlers/slack/command-parsers";
 import LockBot, { type Response } from "../src/lock-bot";
 import DynamoDBLockRepo from "../src/storage/dynamodb-lock-repo";
@@ -30,12 +30,12 @@ const runAllTests = () => {
       return lockBot.locks(channel, team);
     }
     if (command === "/unlock") {
-      const { resource, force } = parseUnlock(commandText);
+      const { resource, force } = parseCommand(commandText);
       return lockBot.unlock(resource, user, channel, team, { force });
     }
     if (command === "/lock") {
-      const resource = getFirstParam(commandText);
-      return lockBot.lock(resource, user, channel, team);
+      const { resource, duration, reason } = parseCommand(commandText);
+      return lockBot.lock(resource, user, channel, team, { duration, reason });
     }
     if (command === "/lbtoken") {
       const resource = getFirstParam(commandText);
@@ -50,9 +50,13 @@ const runAllTests = () => {
     throw Error("Unhandled command");
   };
 
+  const now = new Date("2020-11-23T17:37:14.135Z").getTime();
   beforeAll(() => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date("2020-11-23T17:37:14.135Z").getTime());
+  });
+
+  beforeEach(() => {
+    vi.setSystemTime(now);
   });
 
   afterAll(() => {
@@ -106,7 +110,11 @@ const runAllTests = () => {
         "To lock a resource in this channel called `thingy`, use `/lock thingy`\n\n" +
         "_Example:_\n" +
         `> *<@Connor>*: \`/lock dev\`\n` +
-        `> *Lockbot*: <@Connor> has locked \`dev\` 🔒`,
+        `> *Lockbot*: <@Connor> has locked \`dev\` 🔒\n\n` +
+        "Options, in any order:\n" +
+        "• `-t <duration>` unlocks automatically after `30m`, `2h`, `1d` etc.\n" +
+        "• `-r <reason>` says why you need it\n\n" +
+        "_Example:_ `/lock dev -t 2h -r fixing the build`",
       destination: "user",
     });
   });
@@ -117,8 +125,82 @@ const runAllTests = () => {
         "To lock a resource in this channel called `thingy`, use `/lock thingy`\n\n" +
         "_Example:_\n" +
         `> *<@Connor>*: \`/lock dev\`\n` +
-        `> *Lockbot*: <@Connor> has locked \`dev\` 🔒`,
+        `> *Lockbot*: <@Connor> has locked \`dev\` 🔒\n\n` +
+        "Options, in any order:\n" +
+        "• `-t <duration>` unlocks automatically after `30m`, `2h`, `1d` etc.\n" +
+        "• `-r <reason>` says why you need it\n\n" +
+        "_Example:_ `/lock dev -t 2h -r fixing the build`",
       destination: "user",
+    });
+  });
+  test("can lock resource with duration and reason", async () => {
+    expect(await execute("/lock dev -t 2h -r fixing the build")).toEqual({
+      message:
+        "<@Connor> has locked `dev` 🔒" +
+        " until <!date^1606160234^{date_pretty} {time}|Mon, 23 Nov 2020 19:37:14 GMT>" +
+        " — fixing the build",
+      destination: "channel",
+    });
+  });
+  test("can lock resource with flags in any order", async () => {
+    expect(await execute("/lock -r fixing the build -t 2h dev")).toEqual({
+      message:
+        "<@Connor> has locked `dev` 🔒" +
+        " until <!date^1606160234^{date_pretty} {time}|Mon, 23 Nov 2020 19:37:14 GMT>" +
+        " — fixing the build",
+      destination: "channel",
+    });
+  });
+  test("can lock resource with reason only", async () => {
+    expect(await execute("/lock dev -r 2 things to test")).toEqual({
+      message: "<@Connor> has locked `dev` 🔒 — 2 things to test",
+      destination: "channel",
+    });
+  });
+  test.each([
+    ["/lock dev -t 2x"],
+    ["/lock dev -t 0h"],
+    ["/lock dev -t"],
+  ])("cannot lock with invalid duration (%s)", async (input) => {
+    expect(await execute(input)).toEqual({
+      message: "Invalid duration for `-t`, use e.g. `30m`, `2h` or `1d`",
+      destination: "user",
+    });
+  });
+  test("can list lock with duration and reason", async () => {
+    await execute("/lock -t 30m dev -r demo");
+    expect(await execute("/locks")).toEqual({
+      message:
+        "Active locks in this channel:\n" +
+        "> `dev` is locked by <@Connor> 🔒" +
+        " _<!date^1606153034^{date_pretty} {time}|Mon, 23 Nov 2020 17:37:14 GMT>_" +
+        " until <!date^1606154834^{date_pretty} {time}|Mon, 23 Nov 2020 18:07:14 GMT>" +
+        " — demo",
+      destination: "user",
+    });
+  });
+  test("lock is kept until it expires", async () => {
+    await execute("/lock dev -t 1d");
+    vi.setSystemTime(now + 24 * 60 * 60 * 1000 - 1000);
+    expect(await execute("/lock dev", { user: "Dave" })).toEqual({
+      message: "`dev` is already locked by <@Connor> 🔒",
+      destination: "user",
+    });
+  });
+  test("lock is released when it expires", async () => {
+    await execute("/lock dev -t 1d");
+    vi.setSystemTime(now + 24 * 60 * 60 * 1000 + 1000);
+    expect(await execute("/locks")).toEqual({
+      message: "No active locks in this channel 🔓",
+      destination: "user",
+    });
+    expect(await execute("/unlock dev")).toEqual({
+      message: "`dev` is already unlocked 🔓",
+      destination: "user",
+    });
+    expect(await execute("/lock dev", { user: "Dave" })).toEqual({
+      message: "<@Dave> has locked `dev` 🔒",
+      destination: "channel",
     });
   });
   test("unlock unlocked resource", async () => {
@@ -167,7 +249,7 @@ const runAllTests = () => {
   });
   test("can force unlock someone else's resource (different user and resource)", async () => {
     await execute("/lock dev", { user: "Dave" });
-    expect(await execute("/unlock dev force")).toEqual({
+    expect(await execute("/unlock dev -f")).toEqual({
       message:
         "<@Connor> has force unlocked `dev` 🔓 which was locked by <@Dave>",
       destination: "channel",
@@ -175,7 +257,7 @@ const runAllTests = () => {
   });
   test("can force unlock own resource", async () => {
     await execute("/lock dev");
-    expect(await execute("/unlock dev force")).toEqual({
+    expect(await execute("/unlock dev -f")).toEqual({
       message: "<@Connor> has unlocked `dev` 🔓",
       destination: "channel",
     });
@@ -188,7 +270,7 @@ const runAllTests = () => {
         "_Example:_\n" +
         `> *<@Connor>*: \`/unlock dev\`\n` +
         `> *Lockbot*: <@Connor> has unlocked \`dev\` 🔓\n\n` +
-        "To force unlock a resource locked by someone else, use `/unlock thingy force`",
+        "To force unlock a resource locked by someone else, use `/unlock thingy -f`",
       destination: "user",
     });
   });
@@ -200,7 +282,7 @@ const runAllTests = () => {
         "_Example:_\n" +
         `> *<@Connor>*: \`/unlock dev\`\n` +
         `> *Lockbot*: <@Connor> has unlocked \`dev\` 🔓\n\n` +
-        "To force unlock a resource locked by someone else, use `/unlock thingy force`",
+        "To force unlock a resource locked by someone else, use `/unlock thingy -f`",
       destination: "user",
     });
   });

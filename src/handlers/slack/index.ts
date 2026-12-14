@@ -1,5 +1,5 @@
 import serverlessExpress from "@codegenie/serverless-express";
-import { getFirstParam, parseUnlock } from "./command-parsers";
+import { getFirstParam, parseCommand } from "./command-parsers";
 import handleCommand from "./handle-command";
 import { app, expressReceiver, lockBot, prefix, url } from "./infra";
 
@@ -11,24 +11,26 @@ app.command(
 );
 app.command(
   `/${prefix}lock`,
-  handleCommand((command) =>
-    lockBot.lock(
-      getFirstParam(command.text),
+  handleCommand((command) => {
+    const { resource, duration, reason } = parseCommand(command.text);
+    return lockBot.lock(
+      resource,
       command.user_id,
       command.channel_id,
       command.team_id,
+      { duration, reason },
       {
         User: command.user_name,
         Channel: command.channel_name,
         Team: command.team_domain,
       },
-    ),
-  ),
+    );
+  }),
 );
 app.command(
   `/${prefix}unlock`,
   handleCommand((command) => {
-    const { resource, force } = parseUnlock(command.text);
+    const { resource, force } = parseCommand(command.text);
     return lockBot.unlock(
       resource,
       command.user_id,

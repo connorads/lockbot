@@ -29,9 +29,13 @@ Your team must agree to use Lockbot whenever they start or stop using a shared r
 Lockbot has three main commands:
 
 - `/locks` Get locked resources list 📜
-- `/lock [resource-name]` Lock a resource 🔒
+- `/lock [resource-name] [options]` Lock a resource 🔒
+  - `-t <duration>` unlocks automatically after the duration, e.g. `30m`, `2h` or `1d` ⏳
+  - `-r <reason>` tells the channel why you need it 💬
 - `/unlock [resource-name] [options]` Unlock a resource 🔓
-  - Set `[options]` to `force` if you need to unlock when someone is away on holiday ⛱
+  - `-f` force unlocks if someone is away on holiday ⛱
+
+Options can go in any order, e.g. `/lock dev -t 2h -r fixing the build`.
 
 Each Slack channel has its own list of resources.
 

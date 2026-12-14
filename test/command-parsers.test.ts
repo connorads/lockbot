@@ -1,20 +1,25 @@
 import {
   getFirstParam,
-  parseUnlock,
+  parseCommand,
 } from "../src/handlers/slack/command-parsers";
 
-describe("parseUnlock", () => {
+describe("parseCommand", () => {
   it("defaults to an empty resource when the command text is undefined", () => {
-    expect(parseUnlock(undefined)).toEqual({ resource: "", force: false });
+    expect(parseCommand(undefined)).toEqual({ resource: "", force: false });
   });
   it("parses a resource without options", () => {
-    expect(parseUnlock("dev")).toEqual({ resource: "dev", force: false });
+    expect(parseCommand("dev")).toEqual({ resource: "dev", force: false });
   });
-  it("parses the force option", () => {
-    expect(parseUnlock("dev force")).toEqual({ resource: "dev", force: true });
+  it("parses the force flag", () => {
+    expect(parseCommand("dev -f")).toEqual({ resource: "dev", force: true });
   });
-  it("ignores options other than force", () => {
-    expect(parseUnlock("dev other")).toEqual({ resource: "dev", force: false });
+  it("parses duration and reason in any order", () => {
+    expect(parseCommand("-t 2h dev -r fixing the build")).toEqual({
+      resource: "dev",
+      force: false,
+      duration: "2h",
+      reason: "fixing the build",
+    });
   });
 });
 

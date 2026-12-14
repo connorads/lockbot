@@ -105,6 +105,9 @@ resources:
         ProvisionedThroughput:
           ReadCapacityUnits: 4
           WriteCapacityUnits: 4
+        TimeToLiveSpecification:
+          AttributeName: Expires
+          Enabled: true
     installationsTable:
       Type: AWS::DynamoDB::Table
       Properties:

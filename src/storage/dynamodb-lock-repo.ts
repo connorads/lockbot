@@ -2,10 +2,23 @@ import {
   DeleteCommand,
   type DynamoDBDocumentClient,
   GetCommand,
+  type NativeAttributeValue,
   PutCommand,
   QueryCommand,
 } from "@aws-sdk/lib-dynamodb";
-import type { LockRepo } from "../lock-bot";
+import {
+  isActive,
+  type Lock,
+  type LockDetails,
+  type LockRepo,
+} from "../lock-bot";
+
+const toLock = (item: Record<string, NativeAttributeValue>): Lock => ({
+  owner: item.Owner,
+  created: new Date(item.Created),
+  expires: item.Expires ? new Date(item.Expires * 1000) : undefined,
+  reason: item.Reason,
+});
 
 export default class DynamoDBLockRepo implements LockRepo {
   constructor(
@@ -22,10 +35,7 @@ export default class DynamoDBLockRepo implements LockRepo {
     );
   }
 
-  async getAll(
-    channel: string,
-    team: string,
-  ): Promise<Map<string, { owner: string; created: Date }>> {
+  async getAll(channel: string, team: string): Promise<Map<string, Lock>> {
     const result = await this.documentClient.send(
       new QueryCommand({
         TableName: this.resourcesTableName,
@@ -34,15 +44,11 @@ export default class DynamoDBLockRepo implements LockRepo {
         ExpressionAttributeNames: { "#group": "Group" },
       }),
     );
-    const map = new Map<string, { owner: string; created: Date }>();
-    // DynamoDB Local always returns Items; the guard exists only for the
-    // SDK's optional typing
-    /* v8 ignore else */
-    if (result.Items) {
-      result.Items.forEach((i) => {
-        map.set(i.Resource, { owner: i.Owner, created: new Date(i.Created) });
-      });
-    }
+    const map = new Map<string, Lock>();
+    result.Items?.forEach((item) => {
+      const lock = toLock(item);
+      if (isActive(lock)) map.set(item.Resource, lock);
+    });
     return map;
   }
 
@@ -57,7 +63,9 @@ export default class DynamoDBLockRepo implements LockRepo {
         Key: { Resource: resource, Group: `${team}#${channel}` },
       }),
     );
-    return result.Item?.Owner;
+    return result.Item && isActive(toLock(result.Item))
+      ? result.Item.Owner
+      : undefined;
   }
 
   async setOwner(
@@ -66,6 +74,7 @@ export default class DynamoDBLockRepo implements LockRepo {
     channel: string,
     team: string,
     metadata?: Record<string, string>,
+    details: LockDetails = {},
   ): Promise<void> {
     await this.documentClient.send(
       new PutCommand({
@@ -76,6 +85,10 @@ export default class DynamoDBLockRepo implements LockRepo {
           Owner: owner,
           Created: new Date().toISOString(),
           Metadata: metadata,
+          Expires: details.expires
+            ? Math.floor(details.expires.valueOf() / 1000)
+            : undefined,
+          Reason: details.reason,
         },
       }),
     );
