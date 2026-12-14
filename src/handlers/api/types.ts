@@ -16,10 +16,13 @@ export const nonEmptyWhitespaceFreeString: D.Decoder<
   ),
 );
 
-export const lock = D.struct({
-  name: nonEmptyWhitespaceFreeString,
-  owner: nonEmptyWhitespaceFreeString,
-});
+export const lock = pipe(
+  D.struct({
+    name: nonEmptyWhitespaceFreeString,
+    owner: nonEmptyWhitespaceFreeString,
+  }),
+  D.intersect(D.partial({ duration: D.string, reason: D.string })),
+);
 export interface Lock extends D.TypeOf<typeof lock> {}
 
 export interface ExpressError extends Error {

@@ -115,6 +115,48 @@ describe("dynamodb token repo", () => {
     );
   });
 
+  test("Create lock with duration and reason, get lock", async () => {
+    const before = Date.now();
+    const created = await server
+      .post("/dev/api/teams/T012345WXYZ/channels/C012345ABCD/locks")
+      .set("Authorization", `Basic ${credentials1}`)
+      .send({
+        name: "dev",
+        owner: "U012345MNOP",
+        duration: "2h",
+        reason: "fixing the build",
+      });
+    const res = await server
+      .get("/dev/api/teams/T012345WXYZ/channels/C012345ABCD/locks/dev")
+      .set("Authorization", `Basic ${credentials1}`);
+
+    expect(created.status).toBe(201);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      name: "dev",
+      owner: "U012345MNOP",
+      expires: expect.any(String),
+      reason: "fixing the build",
+    });
+    const twoHours = 2 * 60 * 60 * 1000;
+    const expires = Date.parse(res.body.expires);
+    expect(expires).toBeGreaterThanOrEqual(before + twoHours - 1000);
+    expect(expires).toBeLessThanOrEqual(Date.now() + twoHours);
+    expect(created.body).toEqual(res.body);
+  });
+
+  test("Cannot create lock with invalid duration", async () => {
+    const res = await server
+      .post("/dev/api/teams/T012345WXYZ/channels/C012345ABCD/locks")
+      .set("Authorization", `Basic ${credentials1}`)
+      .send({ name: "dev", owner: "U012345MNOP", duration: "2x" });
+
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({
+      message: "Invalid duration, use e.g. 30m, 2h or 1d",
+    });
+  });
+
   test("Create two locks, get locks", async () => {
     await server
       .post("/dev/api/teams/T012345WXYZ/channels/C012345ABCD/locks")

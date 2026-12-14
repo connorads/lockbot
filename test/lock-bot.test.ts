@@ -203,6 +203,26 @@ const runAllTests = () => {
       destination: "channel",
     });
   });
+  test("does not broadcast mentions in reason", async () => {
+    expect(await execute("/lock dev -r <!here> deploying")).toEqual({
+      message: "<@Connor> has locked `dev` 🔒 — &lt;!here> deploying",
+      destination: "channel",
+    });
+  });
+  test("treats empty reason as no reason", async () => {
+    expect(await execute("/lock dev -r -t 2h")).toEqual({
+      message:
+        "<@Connor> has locked `dev` 🔒" +
+        " until <!date^1606160234^{date_pretty} {time}|Mon, 23 Nov 2020 19:37:14 GMT>",
+      destination: "channel",
+    });
+  });
+  test("ignores force flag on lock", async () => {
+    expect(await execute("/lock dev --force")).toEqual({
+      message: "<@Connor> has locked `dev` 🔒",
+      destination: "channel",
+    });
+  });
   test.each([
     ["/lock dev -t 2x"],
     ["/lock dev -t 0h"],
@@ -326,6 +346,13 @@ const runAllTests = () => {
     expect(message).toMatch(
       /^Not sure what `force` means 🤔\n\nHow to use `\/unlock`/,
     );
+  });
+  test("ignores lock flags on unlock", async () => {
+    await execute("/lock dev");
+    expect(await execute("/unlock dev -t 2h -r done")).toEqual({
+      message: "<@Connor> has unlocked `dev` 🔓",
+      destination: "channel",
+    });
   });
   test("can force unlock own resource", async () => {
     await execute("/lock dev");

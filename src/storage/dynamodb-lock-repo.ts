@@ -52,20 +52,19 @@ export default class DynamoDBLockRepo implements LockRepo {
     return map;
   }
 
-  async getOwner(
+  async get(
     resource: string,
     channel: string,
     team: string,
-  ): Promise<string | undefined> {
+  ): Promise<Lock | undefined> {
     const result = await this.documentClient.send(
       new GetCommand({
         TableName: this.resourcesTableName,
         Key: { Resource: resource, Group: `${team}#${channel}` },
       }),
     );
-    return result.Item && isActive(toLock(result.Item))
-      ? result.Item.Owner
-      : undefined;
+    const lock = result.Item && toLock(result.Item);
+    return lock && isActive(lock) ? lock : undefined;
   }
 
   async setOwner(

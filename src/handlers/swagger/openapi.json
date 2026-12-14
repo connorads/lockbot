@@ -304,9 +304,31 @@
           },
           "owner": {
             "type": "string"
+          },
+          "duration": {
+            "type": "string",
+            "pattern": "^\\d+[mhd]$",
+            "writeOnly": true,
+            "description": "Unlock automatically after this long, e.g. 30m, 2h or 1d"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why the resource is locked"
+          },
+          "expires": {
+            "type": "string",
+            "format": "date-time",
+            "readOnly": true,
+            "description": "When the lock is released automatically"
           }
         },
-        "example": { "name": "dev", "owner": "U012345MNOP" }
+        "example": {
+          "name": "dev",
+          "owner": "U012345MNOP",
+          "expires": "2020-11-23T19:37:14.000Z",
+          "reason": "fixing the build"
+        },
+        "required": ["name", "owner"]
       },
       "locks": {
         "type": "array",
@@ -314,8 +336,16 @@
           "$ref": "#/components/schemas/lock"
         },
         "example": [
-          { "name": "dev", "owner": "U012345MNOP" },
-          { "name": "test", "owner": "U012345MNOP" }
+          {
+            "name": "dev",
+            "owner": "U012345MNOP",
+            "expires": "2020-11-23T19:37:14.000Z",
+            "reason": "fixing the build"
+          },
+          {
+            "name": "test",
+            "owner": "U012345MNOP"
+          }
         ]
       },
       "error": {
@@ -325,7 +355,9 @@
             "type": "string"
           }
         },
-        "example": { "message": "Insert specific error message here" }
+        "example": {
+          "message": "Insert specific error message here"
+        }
       }
     },
     "securitySchemes": {

@@ -48,15 +48,15 @@ export default class InMemoryLockRepo implements LockRepo {
     return all;
   }
 
-  async getOwner(
+  async get(
     resource: string,
     channel: string,
     team: string,
-  ): Promise<string | undefined> {
+  ): Promise<Lock | undefined> {
     const lock = this.lockMap.get(
       InMemoryLockRepo.toKey(resource, channel, team),
     );
-    return lock && isActive(lock) ? lock.owner : undefined;
+    return lock && isActive(lock) ? lock : undefined;
   }
 
   async setOwner(

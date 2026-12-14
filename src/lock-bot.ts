@@ -15,11 +15,11 @@ export const isActive = (lock: Pick<Lock, "expires">) =>
 export interface LockRepo {
   delete(resource: string, channel: string, team: string): Promise<void>;
   getAll(channel: string, team: string): Promise<Map<string, Lock>>;
-  getOwner(
+  get(
     resource: string,
     channel: string,
     team: string,
-  ): Promise<string | undefined>;
+  ): Promise<Lock | undefined>;
   setOwner(
     resource: string,
     owner: string,
@@ -48,16 +48,22 @@ const millisecondsPerUnit: Record<"m" | "h" | "d", number> = {
   d: 24 * 60 * 60 * 1000,
 };
 
-const toExpiry = (duration: string) => {
+export const toExpiry = (duration: string) => {
   const match = duration.match(/^(\d+)([mhd])$/);
+  const wholeSeconds = (milliseconds: number) =>
+    Math.floor(milliseconds / 1000) * 1000;
   const expires =
     match &&
     new Date(
-      Date.now() +
-        Number(match[1]) * millisecondsPerUnit[match[2] as "m" | "h" | "d"],
+      wholeSeconds(
+        Date.now() +
+          Number(match[1]) * millisecondsPerUnit[match[2] as "m" | "h" | "d"],
+      ),
     );
   return expires && expires.valueOf() > Date.now() ? expires : undefined;
 };
+
+const withoutBroadcasts = (text: string) => text.replace(/<!/g, "&lt;!");
 
 const describeDetails = ({ expires, reason }: LockDetails) =>
   (expires ? ` until ${slackDate(expires)}` : "") +
@@ -122,7 +128,7 @@ export default class LockBot {
         destination: "user",
       };
     }
-    const lockOwner = await this.lockRepo.getOwner(resource, channel, team);
+    const lockOwner = (await this.lockRepo.get(resource, channel, team))?.owner;
     if (lockOwner) {
       if (user === lockOwner) {
         return {
@@ -135,7 +141,10 @@ export default class LockBot {
         destination: "user",
       };
     }
-    const details: LockDetails = { expires, reason: options.reason };
+    const details: LockDetails = {
+      expires,
+      reason: options.reason && withoutBroadcasts(options.reason),
+    };
     await this.lockRepo.setOwner(
       resource,
       user,
@@ -168,7 +177,7 @@ export default class LockBot {
         destination: "user",
       };
     }
-    const lockOwner = await this.lockRepo.getOwner(resource, channel, team);
+    const lockOwner = (await this.lockRepo.get(resource, channel, team))?.owner;
     if (!lockOwner) {
       return {
         message: `\`${resource}\` is already unlocked 🔓`,
