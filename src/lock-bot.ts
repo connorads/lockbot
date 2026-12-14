@@ -48,11 +48,15 @@ const millisecondsPerUnit: Record<"m" | "h" | "d", number> = {
   d: 24 * 60 * 60 * 1000,
 };
 
-const toMilliseconds = (duration: string) => {
-  const match = duration.match(/^([1-9]\d*)([mhd])$/);
-  return match
-    ? Number(match[1]) * millisecondsPerUnit[match[2] as "m" | "h" | "d"]
-    : undefined;
+const toExpiry = (duration: string) => {
+  const match = duration.match(/^(\d+)([mhd])$/);
+  const expires =
+    match &&
+    new Date(
+      Date.now() +
+        Number(match[1]) * millisecondsPerUnit[match[2] as "m" | "h" | "d"],
+    );
+  return expires && expires.valueOf() > Date.now() ? expires : undefined;
 };
 
 const describeDetails = ({ expires, reason }: LockDetails) =>
@@ -88,11 +92,9 @@ export default class LockBot {
         destination: "user",
       };
     }
-    const durationMs =
-      options.duration === undefined
-        ? undefined
-        : toMilliseconds(options.duration);
-    if (options.duration !== undefined && !durationMs) {
+    const expires =
+      options.duration === undefined ? undefined : toExpiry(options.duration);
+    if (options.duration !== undefined && !expires) {
       return {
         message: "Invalid duration for `-t`, use e.g. `30m`, `2h` or `1d`",
         destination: "user",
@@ -111,10 +113,7 @@ export default class LockBot {
         destination: "user",
       };
     }
-    const details: LockDetails = {
-      expires: durationMs ? new Date(Date.now() + durationMs) : undefined,
-      reason: options.reason,
-    };
+    const details: LockDetails = { expires, reason: options.reason };
     await this.lockRepo.setOwner(
       resource,
       user,

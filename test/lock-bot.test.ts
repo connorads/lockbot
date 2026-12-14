@@ -1,3 +1,4 @@
+import { GetCommand } from "@aws-sdk/lib-dynamodb";
 import {
   getFirstParam,
   parseCommand,
@@ -151,9 +152,24 @@ const runAllTests = () => {
       destination: "channel",
     });
   });
+  test("can lock resource with flags on separate lines", async () => {
+    expect(await execute("/lock dev\n-r fixing\tthe build")).toEqual({
+      message: "<@Connor> has locked `dev` 🔒 — fixing the build",
+      destination: "channel",
+    });
+  });
   test("can lock resource with reason only", async () => {
     expect(await execute("/lock dev -r 2 things to test")).toEqual({
       message: "<@Connor> has locked `dev` 🔒 — 2 things to test",
+      destination: "channel",
+    });
+  });
+  test("can lock resource with reason containing dashes", async () => {
+    expect(await execute("/lock dev -r upgrade -v bug -t 05m")).toEqual({
+      message:
+        "<@Connor> has locked `dev` 🔒" +
+        " until <!date^1606153334^{date_pretty} {time}|Mon, 23 Nov 2020 17:42:14 GMT>" +
+        " — upgrade -v bug",
       destination: "channel",
     });
   });
@@ -161,6 +177,7 @@ const runAllTests = () => {
     ["/lock dev -t 2x"],
     ["/lock dev -t 0h"],
     ["/lock dev -t"],
+    ["/lock dev -t 99999999999d"],
   ])("cannot lock with invalid duration (%s)", async (input) => {
     expect(await execute(input)).toEqual({
       message: "Invalid duration for `-t`, use e.g. `30m`, `2h` or `1d`",
@@ -250,6 +267,14 @@ const runAllTests = () => {
   test("can force unlock someone else's resource (different user and resource)", async () => {
     await execute("/lock dev", { user: "Dave" });
     expect(await execute("/unlock dev -f")).toEqual({
+      message:
+        "<@Connor> has force unlocked `dev` 🔓 which was locked by <@Dave>",
+      destination: "channel",
+    });
+  });
+  test("can force unlock with flag before resource", async () => {
+    await execute("/lock dev", { user: "Dave" });
+    expect(await execute("/unlock -f dev")).toEqual({
       message:
         "<@Connor> has force unlocked `dev` 🔓 which was locked by <@Dave>",
       destination: "channel",
@@ -402,10 +427,10 @@ describe("in memory lock repo", () => {
 describe("dynamodb lock repo", () => {
   const resourcesTableName = "lock-bot-tests-resources";
   const accessTokenTableName = "lock-bot-tests-tokens";
+  const documentClient = createDocumentClient();
   beforeEach(async () => {
     await recreateResourcesTable(resourcesTableName);
     await recreateAccessTokenTable(accessTokenTableName);
-    const documentClient = createDocumentClient();
     lockBot = new LockBot(
       new DynamoDBLockRepo(documentClient, resourcesTableName),
       new TokenAuthorizer(
@@ -414,4 +439,17 @@ describe("dynamodb lock repo", () => {
     );
   });
   runAllTests();
+
+  test("stores expiry as epoch seconds for DynamoDB TTL", async () => {
+    await lockBot.lock("dev", "Connor", "general", "our-team", {
+      duration: "1h",
+    });
+    const { Item } = await documentClient.send(
+      new GetCommand({
+        TableName: resourcesTableName,
+        Key: { Resource: "dev", Group: "our-team#general" },
+      }),
+    );
+    expect(Item?.Expires).toBe(1606153034 + 60 * 60);
+  });
 });

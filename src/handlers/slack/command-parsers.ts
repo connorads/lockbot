@@ -1,9 +1,9 @@
-const isFlag = (token: string) => /^-[a-z]$/.test(token);
+const isFlag = (token: string) => ["-f", "-t", "-r"].includes(token);
 
 export const parseCommand = (
   commandText: string | undefined,
 ): { resource: string; force: boolean; duration?: string; reason?: string } => {
-  const tokens = (commandText ?? "").split(" ").filter(Boolean);
+  const tokens = (commandText ?? "").split(/\s+/).filter(Boolean);
   const words: string[] = [];
   let force = false;
   let duration: string | undefined;
