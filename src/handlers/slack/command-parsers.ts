@@ -1,8 +1,23 @@
-const isFlag = (token: string) => ["-f", "-t", "-r"].includes(token);
+const shortFlags: Record<string, string> = {
+  "-f": "-f",
+  "--force": "-f",
+  "-t": "-t",
+  "--time": "-t",
+  "-r": "-r",
+  "--reason": "-r",
+};
+
+const isFlag = (token: string) => token in shortFlags;
 
 export const parseCommand = (
   commandText: string | undefined,
-): { resource: string; force: boolean; duration?: string; reason?: string } => {
+): {
+  resource: string;
+  unrecognised: string[];
+  force: boolean;
+  duration?: string;
+  reason?: string;
+} => {
   const tokens = (commandText ?? "").split(/\s+/).filter(Boolean);
   const words: string[] = [];
   let force = false;
@@ -13,11 +28,12 @@ export const parseCommand = (
     token !== undefined;
     token = tokens.shift()
   ) {
-    if (token === "-f") {
+    const flag = shortFlags[token];
+    if (flag === "-f") {
       force = true;
-    } else if (token === "-t") {
+    } else if (flag === "-t") {
       duration = tokens.shift() ?? "";
-    } else if (token === "-r") {
+    } else if (flag === "-r") {
       const end = tokens.findIndex(isFlag);
       reason =
         tokens.splice(0, end === -1 ? tokens.length : end).join(" ") ||
@@ -26,7 +42,8 @@ export const parseCommand = (
       words.push(token);
     }
   }
-  return { resource: words[0] ?? "", force, duration, reason };
+  const [resource = "", ...unrecognised] = words;
+  return { resource, unrecognised, force, duration, reason };
 };
 
 export const getFirstParam = (commandText: string | undefined) => {

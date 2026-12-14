@@ -12,13 +12,15 @@ app.command(
 app.command(
   `/${prefix}lock`,
   handleCommand((command) => {
-    const { resource, duration, reason } = parseCommand(command.text);
+    const { resource, duration, reason, unrecognised } = parseCommand(
+      command.text,
+    );
     return lockBot.lock(
       resource,
       command.user_id,
       command.channel_id,
       command.team_id,
-      { duration, reason },
+      { duration, reason, unrecognised },
       {
         User: command.user_name,
         Channel: command.channel_name,
@@ -30,13 +32,13 @@ app.command(
 app.command(
   `/${prefix}unlock`,
   handleCommand((command) => {
-    const { resource, force } = parseCommand(command.text);
+    const { resource, force, unrecognised } = parseCommand(command.text);
     return lockBot.unlock(
       resource,
       command.user_id,
       command.channel_id,
       command.team_id,
-      { force },
+      { force, unrecognised },
     );
   }),
 );

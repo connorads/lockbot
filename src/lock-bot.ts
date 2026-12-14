@@ -63,6 +63,29 @@ const describeDetails = ({ expires, reason }: LockDetails) =>
   (expires ? ` until ${slackDate(expires)}` : "") +
   (reason ? ` — ${reason}` : "");
 
+const lockHelp = (user: string) =>
+  "How to use `/lock`\n\n" +
+  "To lock a resource in this channel called `thingy`, use `/lock thingy`\n\n" +
+  "_Example:_\n" +
+  `> *<@${user}>*: \`/lock dev\`\n` +
+  `> *Lockbot*: <@${user}> has locked \`dev\` 🔒\n\n` +
+  "Options, in any order:\n" +
+  "• `-t, --time <duration>` unlocks automatically after `30m`, `2h`, `1d` etc.\n" +
+  "• `-r, --reason <reason>` says why you need it\n\n" +
+  "_Example:_ `/lock dev -t 2h -r fixing the build`";
+
+const unlockHelp = (user: string) =>
+  "How to use `/unlock`\n\n" +
+  "To unlock a resource in this channel called `thingy`, " +
+  "use `/unlock thingy`\n\n_Example:_\n" +
+  `> *<@${user}>*: \`/unlock dev\`\n` +
+  `> *Lockbot*: <@${user}> has unlocked \`dev\` 🔓\n\n` +
+  "To force unlock a resource locked by someone else, " +
+  "use `/unlock thingy -f` or `/unlock thingy --force`";
+
+const unrecognisedHint = (words: string[]) =>
+  `Not sure what ${words.map((word) => `\`${word}\``).join(" ")} means 🤔\n\n`;
+
 export default class LockBot {
   constructor(
     private readonly lockRepo: LockRepo,
@@ -74,21 +97,19 @@ export default class LockBot {
     user: string,
     channel: string,
     team: string,
-    options: { duration?: string; reason?: string } = {},
+    options: {
+      duration?: string;
+      reason?: string;
+      unrecognised?: string[];
+    } = {},
     metadata?: Record<string, string>,
   ): Promise<Response> => {
     if (!resource || resource === "help") {
+      return { message: lockHelp(user), destination: "user" };
+    }
+    if (options.unrecognised?.length) {
       return {
-        message:
-          "How to use `/lock`\n\n" +
-          "To lock a resource in this channel called `thingy`, use `/lock thingy`\n\n" +
-          "_Example:_\n" +
-          `> *<@${user}>*: \`/lock dev\`\n` +
-          `> *Lockbot*: <@${user}> has locked \`dev\` 🔒\n\n` +
-          "Options, in any order:\n" +
-          "• `-t <duration>` unlocks automatically after `30m`, `2h`, `1d` etc.\n" +
-          "• `-r <reason>` says why you need it\n\n" +
-          "_Example:_ `/lock dev -t 2h -r fixing the build`",
+        message: unrecognisedHint(options.unrecognised) + lockHelp(user),
         destination: "user",
       };
     }
@@ -96,7 +117,8 @@ export default class LockBot {
       options.duration === undefined ? undefined : toExpiry(options.duration);
     if (options.duration !== undefined && !expires) {
       return {
-        message: "Invalid duration for `-t`, use e.g. `30m`, `2h` or `1d`",
+        message:
+          "Invalid duration for `-t`/`--time`, use e.g. `30m`, `2h` or `1d`",
         destination: "user",
       };
     }
@@ -135,18 +157,14 @@ export default class LockBot {
     user: string,
     channel: string,
     team: string,
-    options: { force: boolean },
+    options: { force: boolean; unrecognised?: string[] },
   ): Promise<Response> => {
     if (!resource || resource === "help") {
+      return { message: unlockHelp(user), destination: "user" };
+    }
+    if (options.unrecognised?.length) {
       return {
-        message:
-          "How to use `/unlock`\n\n" +
-          "To unlock a resource in this channel called `thingy`, " +
-          "use `/unlock thingy`\n\n_Example:_\n" +
-          `> *<@${user}>*: \`/unlock dev\`\n` +
-          `> *Lockbot*: <@${user}> has unlocked \`dev\` 🔓\n\n` +
-          "To force unlock a resource locked by someone else, " +
-          "use `/unlock thingy -f`",
+        message: unrecognisedHint(options.unrecognised) + unlockHelp(user),
         destination: "user",
       };
     }

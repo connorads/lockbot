@@ -31,12 +31,20 @@ const runAllTests = () => {
       return lockBot.locks(channel, team);
     }
     if (command === "/unlock") {
-      const { resource, force } = parseCommand(commandText);
-      return lockBot.unlock(resource, user, channel, team, { force });
+      const { resource, force, unrecognised } = parseCommand(commandText);
+      return lockBot.unlock(resource, user, channel, team, {
+        force,
+        unrecognised,
+      });
     }
     if (command === "/lock") {
-      const { resource, duration, reason } = parseCommand(commandText);
-      return lockBot.lock(resource, user, channel, team, { duration, reason });
+      const { resource, duration, reason, unrecognised } =
+        parseCommand(commandText);
+      return lockBot.lock(resource, user, channel, team, {
+        duration,
+        reason,
+        unrecognised,
+      });
     }
     if (command === "/lbtoken") {
       const resource = getFirstParam(commandText);
@@ -113,8 +121,8 @@ const runAllTests = () => {
         `> *<@Connor>*: \`/lock dev\`\n` +
         `> *Lockbot*: <@Connor> has locked \`dev\` 🔒\n\n` +
         "Options, in any order:\n" +
-        "• `-t <duration>` unlocks automatically after `30m`, `2h`, `1d` etc.\n" +
-        "• `-r <reason>` says why you need it\n\n" +
+        "• `-t, --time <duration>` unlocks automatically after `30m`, `2h`, `1d` etc.\n" +
+        "• `-r, --reason <reason>` says why you need it\n\n" +
         "_Example:_ `/lock dev -t 2h -r fixing the build`",
       destination: "user",
     });
@@ -128,8 +136,8 @@ const runAllTests = () => {
         `> *<@Connor>*: \`/lock dev\`\n` +
         `> *Lockbot*: <@Connor> has locked \`dev\` 🔒\n\n` +
         "Options, in any order:\n" +
-        "• `-t <duration>` unlocks automatically after `30m`, `2h`, `1d` etc.\n" +
-        "• `-r <reason>` says why you need it\n\n" +
+        "• `-t, --time <duration>` unlocks automatically after `30m`, `2h`, `1d` etc.\n" +
+        "• `-r, --reason <reason>` says why you need it\n\n" +
         "_Example:_ `/lock dev -t 2h -r fixing the build`",
       destination: "user",
     });
@@ -158,6 +166,28 @@ const runAllTests = () => {
       destination: "channel",
     });
   });
+  test("can lock resource with long flags", async () => {
+    expect(
+      await execute("/lock --reason fixing the build --time 2h dev"),
+    ).toEqual({
+      message:
+        "<@Connor> has locked `dev` 🔒" +
+        " until <!date^1606160234^{date_pretty} {time}|Mon, 23 Nov 2020 19:37:14 GMT>" +
+        " — fixing the build",
+      destination: "channel",
+    });
+  });
+  test("hints usage for unrecognised lock words", async () => {
+    const { message, destination } = await execute("/lock dev 2h");
+    expect(destination).toBe("user");
+    expect(message).toMatch(
+      /^Not sure what `2h` means 🤔\n\nHow to use `\/lock`/,
+    );
+    expect(await execute("/locks")).toEqual({
+      message: "No active locks in this channel 🔓",
+      destination: "user",
+    });
+  });
   test("can lock resource with reason only", async () => {
     expect(await execute("/lock dev -r 2 things to test")).toEqual({
       message: "<@Connor> has locked `dev` 🔒 — 2 things to test",
@@ -180,7 +210,8 @@ const runAllTests = () => {
     ["/lock dev -t 99999999999d"],
   ])("cannot lock with invalid duration (%s)", async (input) => {
     expect(await execute(input)).toEqual({
-      message: "Invalid duration for `-t`, use e.g. `30m`, `2h` or `1d`",
+      message:
+        "Invalid duration for `-t`/`--time`, use e.g. `30m`, `2h` or `1d`",
       destination: "user",
     });
   });
@@ -280,6 +311,22 @@ const runAllTests = () => {
       destination: "channel",
     });
   });
+  test("can force unlock with long flag", async () => {
+    await execute("/lock dev", { user: "Dave" });
+    expect(await execute("/unlock dev --force")).toEqual({
+      message:
+        "<@Connor> has force unlocked `dev` 🔓 which was locked by <@Dave>",
+      destination: "channel",
+    });
+  });
+  test("hints usage for unrecognised unlock words", async () => {
+    await execute("/lock dev", { user: "Dave" });
+    const { message, destination } = await execute("/unlock dev force");
+    expect(destination).toBe("user");
+    expect(message).toMatch(
+      /^Not sure what `force` means 🤔\n\nHow to use `\/unlock`/,
+    );
+  });
   test("can force unlock own resource", async () => {
     await execute("/lock dev");
     expect(await execute("/unlock dev -f")).toEqual({
@@ -295,7 +342,7 @@ const runAllTests = () => {
         "_Example:_\n" +
         `> *<@Connor>*: \`/unlock dev\`\n` +
         `> *Lockbot*: <@Connor> has unlocked \`dev\` 🔓\n\n` +
-        "To force unlock a resource locked by someone else, use `/unlock thingy -f`",
+        "To force unlock a resource locked by someone else, use `/unlock thingy -f` or `/unlock thingy --force`",
       destination: "user",
     });
   });
@@ -307,7 +354,7 @@ const runAllTests = () => {
         "_Example:_\n" +
         `> *<@Connor>*: \`/unlock dev\`\n` +
         `> *Lockbot*: <@Connor> has unlocked \`dev\` 🔓\n\n` +
-        "To force unlock a resource locked by someone else, use `/unlock thingy -f`",
+        "To force unlock a resource locked by someone else, use `/unlock thingy -f` or `/unlock thingy --force`",
       destination: "user",
     });
   });

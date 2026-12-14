@@ -30,10 +30,10 @@ Lockbot has three main commands:
 
 - `/locks` Get locked resources list 📜
 - `/lock [resource-name] [options]` Lock a resource 🔒
-  - `-t <duration>` unlocks automatically after the duration, e.g. `30m`, `2h` or `1d` ⏳
-  - `-r <reason>` tells the channel why you need it 💬
+  - `-t, --time <duration>` unlocks automatically after the duration, e.g. `30m`, `2h` or `1d` ⏳
+  - `-r, --reason <reason>` tells the channel why you need it 💬
 - `/unlock [resource-name] [options]` Unlock a resource 🔓
-  - `-f` force unlocks if someone is away on holiday ⛱
+  - `-f, --force` force unlocks if someone is away on holiday ⛱
 
 Options can go in any order, e.g. `/lock dev -t 2h -r fixing the build`.
 
